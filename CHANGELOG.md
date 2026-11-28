@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.9.3（2026-11-28）— 补上素材来源致谢，工程收口
+
+这一版**不动任何动画与行为**，只把「形象引擎从哪来」写清楚，并把项目状态收口。
+
+- **新增 [`NOTICE.md`](NOTICE.md)**：把 `web/grok/` 与上游
+  [blessonism/grok-icon-study](https://github.com/blessonism/grok-icon-study) 的对应关系摊开写——
+  8 个模块里 `math.js` / `tricks.js` 未改、`geometry-data.js` 改 1 行表头、`tables.js` +1 行，
+  `fx.js`（+11/−2）、`pose.js`（+31/−2）、`eyes.js`（+239/−11）、`character.js`（+747/−95）
+  为扩展（按忽略 CR 的 `diff -wB` 计数）；同时转述上游的权利声明，并明确 MIT 只覆盖
+  本项目自己写的代码、不覆盖 `web/grok/`。
+- **README 新增「致谢」**：点名上游仓库提供了全部素材（25 套眼睛 / 18 种身形 / 11 色板的几何数据、
+  状态表与节奏表、弹簧与 overlay 绘制），并在「实现分工」处就标明引擎出处，不再像以前那样
+  只写"形象引擎 = `web/grok/` 下的 8 个模块"、看不出它是分支。
+- **图鉴与离线版页脚带来源**：`web/gallery.html` 的 `<footer>` 加了指向上游的链接
+  （`footer a` 用 `color:inherit` 跟随主题色），`tools/build-offline.cjs` 的页脚替换串同步改掉——
+  离线版仍然是纯静态、无 `<script src>`/`<link>`/网络请求。
+- **一致性门禁兜住致谢**：`tools/check-consistency.cjs` 新增第 9 组断言——`README.md` 与
+  `NOTICE.md` 必须同时提到上游仓库地址、`package.json` 的 `files` 必须含 `NOTICE.md`。
+  删掉致谢、漏打包、或把 `NOTICE.md` 改名，都会让 `npm test` 第一段直接 FAIL。
+- **版本号 0.9.2 → 0.9.3**（`package.json` 是真源，宿主 `/state.version` 与网页徽标跟着走）。
+- 验收：`npm test` 四段全绿；`npm run build:offline` 产出的单文件仍无外部依赖。
+
+
 ## 0.9.2（2026-11-28）— 帧成本、帧通路与一批工程债（不动动画）
 
 这一轮只改「每帧多贵、帧怎么送、出问题怎么查」，表情/弹簧/节奏/图鉴卡数一个都没碰。

@@ -41,8 +41,8 @@ const finalHtml = banner + result
   .replace(/<\/title>/, `</title>\n<!-- offline single-file build ${stamp} -->`)
   // 离线版没有"本机 DSH 端口"这回事，失败提示不能留着误导
   .replace('引擎加载失败：请用本机 DSH 端口打开本页', '引擎加载失败：这个离线文件可能被截断了，重新生成一份')
-  .replace('<footer>dsh-blob-pet</footer>',
-    `<footer>dsh-blob-pet v${pkg.version} · 离线单文件 · built ${stamp}</footer>`)
+  .replace('<footer>dsh-blob-pet · 形象引擎来自 <a href="https://github.com/blessonism/grok-icon-study" target="_blank" rel="noopener">blessonism/grok-icon-study</a></footer>',
+    `<footer>dsh-blob-pet v${pkg.version} · 离线单文件 · built ${stamp} · 形象引擎来自 <a href="https://github.com/blessonism/grok-icon-study">blessonism/grok-icon-study</a></footer>`)
 
 fs.mkdirSync(path.dirname(out), { recursive: true })
 fs.writeFileSync(out, finalHtml, 'utf8')

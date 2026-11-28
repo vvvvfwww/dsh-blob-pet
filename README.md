@@ -49,6 +49,9 @@ send / receive / dock / ball / whirl / pencil / bang / standby），且 **14 种
   `pose.js`、`tricks.js`、`fx.js`（overlay 与粒子）、`eyes.js`（画眼）、
   `character.js`（角色总装 + SVG 序列化）。这 8 个文件是引擎的静态主体，
   运行期还会被补进新状态（见下一条），不是只读的静态拷贝。
+  **这 8 个模块来自 [blessonism/grok-icon-study](https://github.com/blessonism/grok-icon-study)
+  的研究复刻**，本仓库在其上做了扩展（2 个文件未改、1 个 +1 行、5 个有增删），
+  逐文件差异与权利边界见 [NOTICE.md](NOTICE.md)。
 - 本插件自己写的代码只有两层：
   - `lib/index.js`：DSH 宿主事件（session/event + assistant-stream）→ SSE `/blob-pet/events`；
     `tapIndex` + `webserver/index-inject` 双通道注入。
@@ -56,7 +59,7 @@ send / receive / dock / ball / whirl / pencil / bang / standby），且 **14 种
 - `/blob-pet/pet.js` 由宿主把 9 个文件拼成单文档下发（mtime 签名缓存，改任一文件刷新即生效；
   `lib/index.js` 的 `getEngine()` 把 `engine-core.cjs` 与 `web/grok/*.js` 的 mtime 一起算签名，
   所以只改引擎文件也会热重载）。
-- 团子对引擎的改动有**两处**：
+- 团子对引擎的改动有**两处**会影响行为（完整差异见 [NOTICE.md](NOTICE.md)）：
   - `character.js` 的 `keepBody`（`bodyW = 1`、`wre = 0`）——overlay 状态会把身体缩成粒子环
     （`bodyW = 1 - yl` → scale≈0.14），QtSvg 序列化后粒子不渲染，团子会塌成小黑点。只有
     `tools/engine-core.cjs` 建引擎时显式传 `keepBody: true`；浏览器侧（图鉴页、网页团子）不传，
@@ -169,7 +172,7 @@ DSH 宿主（引擎 + 42 态状态机，/frames NDJSON 默认 25fps）──▶ 
 
 面板项全部与原生桌面窗共用一份外观文件（见下），面板改完不用重启。
 
-- 面板标题右侧是**版本徽标**（`团子设置 v0.9.1`）：浏览器脚本不会自己热更，改完必须 `Ctrl+Shift+R`，
+- 面板标题右侧是**版本徽标**（`团子设置 v0.9.3`）：浏览器脚本不会自己热更，改完必须 `Ctrl+Shift+R`，
   徽标就是确认加载到哪一版的锚。
 - 面板内所有指针事件都 `stopPropagation`：点滑杆/取色器不会触发团子的摸头或拖拽（早期版本会被
   `setPointerCapture` 抢走指针，滑杆只能点不能拖）。
@@ -271,3 +274,30 @@ node tools/build-offline.cjs D:/somewhere/x.html   # 指定输出路径
 双击即可打开：39 态全部会动，身形/配色/尺寸/深浅、tricks 按钮、自动巡演都在。
 没有任何 `<script src>`、`<link>`、`fetch`，断网、U 盘、换机器都能跑，只需要一个支持
 `light-dark()` 与 `color-mix()` 的现代 Chromium。`dist/` 不入库（构建产物）。
+
+## 已知边界（收口时盘点）
+
+功能面到此为止，下面这些是**明知道没做**的，不是藏着：
+
+| 边界 | 现状 | 为什么不在这版 |
+|---|---|---|
+| 4 个状态没接 | `surprised` / `angry` / `curious` / `notifying` 在引擎里存在，但 DSH 没有对应事件可用 | 硬凑触发条件会变成"随机抽风"，不如空着 |
+| 图鉴 39 张卡 vs 宿主 42 态 | `singing` / `dancing` / `giggle` 是宿主侧运行期注入的，图鉴页静态加载 `tables.js`，看不到 | 属于动画内容，要单独动 `web/grok/` |
+| `BLOB_PET_FRAMES=stream` | 常驻 NDJSON 流已实现，默认仍是每秒短连接 | 真机（PySide6 窗口）没跑够 10 分钟 soak，切默认要等验证 |
+| 状态映射两份 | `tools/engine-core.cjs` 与 `web/pet.js` 各一张表，当前逐条一致 | 合并要跨 `node:vm` 沙箱暴露新全局，风险大于收益 |
+| 没有 Python + PySide6 | 自动退回网页团子，能力一致但少了"置顶常驻" | 原生窗是可选依赖，不装也得能用 |
+| 引擎是 vendored 分支 | 230 KB、带改动的上游代码（见 [NOTICE.md](NOTICE.md)），不做重写 | 回归面太大，且没有收益 |
+
+## 致谢
+
+- **[blessonism/grok-icon-study](https://github.com/blessonism/grok-icon-study)** —— 这只团子的形象引擎、
+  也就是 `web/grok/` 下那 8 个模块（几何数据、弹簧、姿态、眼睛、特效、tricks），来自这份
+  「Grok Bot 角色复刻（仅供学习参考）」研究仓库。**它提供了全部素材**：25 套眼睛 / 18 种身形 / 11 色板
+  的多边形数据、状态表与节奏表、弹簧参数、overlay 与粒子绘制。没有它就没有这只团子——本插件做的只是
+  「把它的 42 个状态接到 DSH 的真实活动上」这一层。谢谢作者把逆向出来的东西整理成可读、可拆、
+  可复刻的形式，还公开了出来。
+- 上游自己的声明一并沿用：角色造型、商标、图标与几何数据归 **xAI / 相应权利人** 所有，
+  两个仓库都只作学习参考，**请勿商用、请勿再分发**。本仓库的 MIT 只覆盖自己写的那部分代码
+  （`lib/`、`web/pet.js`、`tools/`、`locale/`、`docs/`、`icon.svg`），不覆盖 `web/grok/`。
+- 逐文件的对应关系、改动行数与权利边界见 [**NOTICE.md**](NOTICE.md)。
+

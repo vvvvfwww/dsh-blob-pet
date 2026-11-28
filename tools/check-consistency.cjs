@@ -113,5 +113,14 @@ for (const must of ['lib', 'web', 'tools', 'locale', 'docs', 'icon.svg', 'cordis
   ok((pkg2.files || []).includes(must), 'files 含 ' + must + '（否则打包后安装方拿不到）')
 }
 
+// 9) 素材来源与致谢（web/grok/ 是上游研究仓库的分支，删掉致谢或漏打包都不行）
+const UPSTREAM_REPO = 'github.com/blessonism/grok-icon-study'
+for (const rel of ['README.md', 'NOTICE.md']) {
+  const exists = fs.existsSync(path.join(ROOT, rel))
+  ok(exists, rel + ' 存在')
+  ok(exists && read(rel).includes(UPSTREAM_REPO), rel + ' 提到上游素材仓库（' + UPSTREAM_REPO + '）')
+}
+ok((pkg2.files || []).includes('NOTICE.md'), 'files 含 NOTICE.md（致谢随包分发）')
+
 console.log(fails ? '\nCONSISTENCY FAILED (' + fails + ')' : '\nCONSISTENCY OK')
 process.exit(fails ? 1 : 0)
