@@ -27,6 +27,16 @@
   新增 `npm test`（一致性 → 冒烟 → 宿主链路 → 新契约）、`npm run bench`（分状态基准）、
   `tools/check-consistency.cjs`、`tools/contract-test.cjs`；`native-smoke` 在没有 PySide6 时改为
   跑不需要 python 的两段 + 明确 SKIP，不再直接失败。
+- **做成可直接安装的插件包**：补 `locale/en.json`、`locale/zh.json`（`meta.title`/`meta.description`/
+  `meta.detail`）、`icon.svg`、`docs/DETAIL.md` + `docs/DETAIL.zh.md` + `docs/preview.svg`；
+  `package.json` 增 `exports`（`.` / `./locale/*.json` / `./icon` / `./package.json`）、
+  `repository`/`homepage`/`bugs`/`engines`，并把这些资源都加进 `files`——
+  以前 `exports` 缺失、没有 locale 与图标，Plugin Manager 里只能看到包名和默认图。
+- **没有 Python 也能用**：原来找不到 `pythonw` 只在控制台 warn，用户侧就是"装完什么都没发生"；
+  现在自动退回网页团子（`/state.native.fallback = "web"`），并在日志里说明怎么装 PySide6。
+- **check-consistency 加插件元数据断言**：locale 字段、detail 文档"只有一行图片"、图标 ≤256KiB 且无
+  `<text>`/`<script>`、`exports`/`files` 是否覆盖 locale/docs/icon、`cordis.patch.yml` 的
+  `insert.name` 是否等于包名（不等就装不上）。
 - **稳定性验收（20 轮 + 耐久）**：新增 `npm run soak`（20 轮串行 + 每轮探端口/临时目录/配置污染，
 每 5 轮跑一次真 Python 客户端）与 `npm run endurance`（150 s + 800+ 次连断，强制 GC 判泄漏）。
 这一轮把测试套件自己的 4 个洞也炸出来并修掉：**`dispose` 后 sidecar 仍在应答**（`close()` 不关 keep-alive

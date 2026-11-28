@@ -71,9 +71,25 @@ send / receive / dock / ball / whirl / pencil / bang / standby），且 **14 种
 - 想换身形/颜色：网页团子直接右键面板选（见下节）；代码里是 `new GrokCharacter(svg, {shape, color})`，
   可选 `GROK_GEO.shapes` 里 18 种 × `palette` 里 11 色。
 
-## 安装
+## 安装（三种方式，任选其一）
 
-克隆后本地 link 进 DSH（DSH 插件以目录形式挂载）：
+这是一个标准 DSH bundle 插件（`package.json` 里 `dsh.bundle.patch` 指向 `cordis.patch.yml`，
+带 `locale/` 标题描述与 `icon.svg`），装法和其他插件一样：
+
+**① 在 DSH 界面里装（最省事，推荐给普通用户）**
+
+```text
+插件（Plugins） → Add plugin → 填 GitHub 地址或本地目录
+  github:vvvvfwww/dsh-blob-pet
+```
+
+**② 命令行从 GitHub 装**
+
+```bash
+dsh plugin --profile desktop add "github:vvvvfwww/dsh-blob-pet"
+```
+
+**③ 本地开发（改代码即时生效）**
 
 ```bash
 git clone https://github.com/vvvvfwww/dsh-blob-pet.git
@@ -86,7 +102,16 @@ dsh plugin --profile desktop add "link:<克隆路径>/dsh-blob-pet"
 dsh plugin --profile desktop remove dsh-blob-pet
 ```
 
-> 依赖：本机 Python 3.13 + PySide6（原生窗渲染）；Node 走 DSH 自带运行时，无需额外安装。
+### 装完会看到什么
+
+- **有 Python + PySide6**：DSH 启动时自动弹出透明置顶的团子窗。
+- **没有 Python / PySide6**：**自动退回网页团子**（注入到 DSH 界面右下角），不会"装完什么都没发生"；
+  想知道原因看 sidecar 的 `/state.native`（`reason: "pythonw-not-found"`、`fallback: "web"`）。
+  想用原生窗：`pip install PySide6`，或用 `BLOB_PET_PYTHON` 指到具体的 `pythonw.exe`。
+- Node 走 DSH 自带运行时，插件本身**没有任何 npm 依赖**、无需构建。
+
+> 唯一的可选依赖是原生窗的 Python + PySide6（约 60MB 内存、约 3% 单核）。
+> 不给也能用——只是团子从"置顶小窗"变成"网页右下角"。
 
 ## 原生桌宠窗（默认形态，不是浏览器/不是 web）
 
@@ -96,7 +121,7 @@ dsh plugin --profile desktop remove dsh-blob-pet
 （约 60MB 内存、约 3% 单核）：
 
 ```
-DSH 宿主（引擎 + 42 态状态机，/frames NDJSON 60fps）──▶ tools/pet-native.py（透明置顶窗）
+DSH 宿主（引擎 + 42 态状态机，/frames NDJSON 默认 25fps）──▶ tools/pet-native.py（透明置顶窗）
         ▲ session/event / assistant-stream
         └── DSH 会话真实活动（user/推理/工具/批准/完成/失败）
 ```
@@ -104,11 +129,12 @@ DSH 宿主（引擎 + 42 态状态机，/frames NDJSON 60fps）──▶ tools/p
 - sidecar 路由：`/frames?k=`（ndjson 帧流，主通道）、`/pet?cmd=pet|show`
   （摸头/表演）、`/cmd`（拖拽/显示隐藏等交互）、`/state`（当前状态）、
   `/gallery`、`/grok/*`（图鉴资源）。
-  另有 GUI 注入通道 `/blob-pet/*`（`/blob-pet/pet.js` 单文档、`/blob-pet/events` SSE），仅当 `{"gui": true}` 时启用。
-- 帧循环在 `lib/index.js` 的 `ensureEngineLoop()`：`setInterval(…, 16)` 每 16ms 一跳，没有
-  `/frames` 订阅者时直接 return、**不调 `engine.frame()`**（所以空闲时不烧 CPU）。
-  `engine-core.cjs` 自己没有任何停摆/定时逻辑——它是**拉模式**：谁调 `frame()` 谁推一帧，
-  推进与节流都由调用方决定。
+  另有 GUI 注入通道 `/blob-pet/*`（`/blob-pet/pet.js` 单文档、`/blob-pet/events` SSE），
+  仅在 `{"gui": true}` 时启用；**没有 Python 时自动启用**（见上面「装完会看到什么」）。
+- 帧泵在 `lib/index.js` 的 `retune()`：节拍 = 订阅者要的最高 fps（`/frames?fps=N`，默认 25、上限 30），
+  没有订阅者时**先保留 2 秒宽限**（期间只推进引擎、缓存最新帧，让短连接客户端也能拿到新鲜画面），
+  2 秒后彻底停摆。`engine-core.cjs` 自己没有任何停摆/定时逻辑——它是**拉模式**：
+  谁调 `frame()` 谁推一帧，推进与节流都由调用方决定。
 - 生命周期：spawn 带 `--parent-pid`，DSH 宿主退出 → 窗自退；插件 dispose 也按
   pid（tasklist 校验 python 才杀）收窗；DSH 重启先收旧窗再开新窗。
 - 交互：拖窗=移动；点一下=摸头（5 连击 happy/playful/laughing/excited/shy）；

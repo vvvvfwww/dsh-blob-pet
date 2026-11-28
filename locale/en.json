@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Blob pet",
+    "description": "A small black blob that mirrors what the agent is actually doing: it raises its eyes while reasoning, hops while running tools, shows a pencil while writing files, flags approval waits, celebrates a finished turn, and shivers when a request fails. It lives in a translucently framed always-on-top window; when Python with PySide6 is missing it falls back to a pet inside the DSH Web UI, so something always appears. Right-click the blob for size, shape, ink and eye settings. It adds no model requests and reads no project files; it only observes session and tool events.",
+    "detail": "docs/DETAIL.md"
+  }
+}

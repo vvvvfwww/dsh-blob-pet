@@ -11,15 +11,27 @@
   ],
   "type": "module",
   "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
   "files": [
     "lib",
     "web",
     "tools",
+    "locale",
+    "docs",
+    "icon.svg",
     "cordis.patch.yml",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
   ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "test": "node tools/check-consistency.cjs && node tools/smoke.cjs && node tools/host-test.cjs && node tools/contract-test.cjs",
     "bench": "node tools/bench-states.cjs",
@@ -32,6 +44,14 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vvvvfwww/dsh-blob-pet.git"
+  },
+  "homepage": "https://github.com/vvvvfwww/dsh-blob-pet#readme",
+  "bugs": {
+    "url": "https://github.com/vvvvfwww/dsh-blob-pet/issues"
   },
   "license": "MIT",
   "author": "vvvvfwww"

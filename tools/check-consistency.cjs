@@ -69,5 +69,49 @@ ok(/\/frames\?k=\{self\.token\}&fps=/.test(py), 'pet-native.py 请求 /frames �
 ok(!/writeFileSync\(CONFIG_FILE/.test(libSrc), 'lib/index.js 不用裸 writeFileSync 写 CONFIG_FILE')
 ok(!/writeFileSync\(LOOK_FILE/.test(libSrc), 'lib/index.js 不用裸 writeFileSync 写 LOOK_FILE')
 
+
+// 8) 插件元数据（Plugin Manager 要读的：标题/描述/详情图/图标/导出/打包清单）
+//    这几项缺一个，装完别人看到的就是"默认图标 + 包名"或者干脆装不上。
+const pkg2 = JSON.parse(read('package.json'))
+ok(pkg2.dsh && pkg2.dsh.bundle && pkg2.dsh.bundle.patch === './cordis.patch.yml', 'package.json 声明 dsh.bundle.patch')
+ok(fs.existsSync(path.join(ROOT, 'cordis.patch.yml')), 'cordis.patch.yml 存在')
+const patchText = read('cordis.patch.yml')
+const insertName = (patchText.match(/name:\s*'?"?([@\w./-]+)'?"?/) || [])[1]
+ok(insertName === pkg2.name, "cordis.patch.yml 的 insert name 与包名一致（" + insertName + "）")
+
+for (const [loc, detail] of [['locale/en.json', 'docs/DETAIL.md'], ['locale/zh.json', 'docs/DETAIL.zh.md']]) {
+  ok(fs.existsSync(path.join(ROOT, loc)), loc + ' 存在')
+  let j = null
+  try { j = JSON.parse(read(loc)) } catch {}
+  ok(!!j, loc + ' 是合法 JSON')
+  ok(j && j.meta && typeof j.meta.title === 'string' && j.meta.title.length > 1, loc + ' 有 meta.title')
+  ok(j && j.meta && typeof j.meta.description === 'string' && j.meta.description.length > 40, loc + ' 有 meta.description（>40 字）')
+  ok(j && j.meta && j.meta.detail === detail, loc + ' 的 meta.detail 指向 ' + detail)
+  ok(fs.existsSync(path.join(ROOT, detail)), detail + ' 存在')
+  if (fs.existsSync(path.join(ROOT, detail))) {
+    const doc = read(detail)
+    const imgs = doc.trim().split(/\r?\n/).filter((l) => l.trim())
+    ok(imgs.length === 1 && /^!\[[^\]]*\]\([^)]+\.svg\)$/.test(imgs[0].trim()), detail + ' 只有一行图片且带 alt 文本')
+    const ref = (imgs[0] || '').match(/\(([^)]+)\)/)
+    if (ref) ok(fs.existsSync(path.join(ROOT, 'docs', ref[1])), detail + ' 引用的图片存在（docs/' + ref[1] + '）')
+  }
+}
+
+ok(fs.existsSync(path.join(ROOT, 'icon.svg')), 'icon.svg 存在')
+if (fs.existsSync(path.join(ROOT, 'icon.svg'))) {
+  const iconSrc = read('icon.svg')
+  ok(/^<svg[\s>]/.test(iconSrc.trim()), 'icon.svg 是 SVG')
+  ok(Buffer.byteLength(iconSrc) <= 256 * 1024, 'icon.svg ≤ 256KiB（' + Buffer.byteLength(iconSrc) + ' B）')
+  ok(!/<script|<style|foreignObject|<text[\s>]/.test(iconSrc), 'icon.svg 无脚本/样式/文字（字体替换会变形）')
+}
+const ex = pkg2.exports || {}
+ok(ex['.'] === './lib/index.js', 'exports["."] 指向插件入口')
+ok(!!ex['./locale/*.json'], 'exports 暴露 ./locale/*.json')
+ok(ex['./icon'] === './icon.svg', 'exports 暴露 ./icon')
+ok(ex['./package.json'] === './package.json', 'exports 暴露 ./package.json（宿主/工具读清单要用）')
+for (const must of ['lib', 'web', 'tools', 'locale', 'docs', 'icon.svg', 'cordis.patch.yml']) {
+  ok((pkg2.files || []).includes(must), 'files 含 ' + must + '（否则打包后安装方拿不到）')
+}
+
 console.log(fails ? '\nCONSISTENCY FAILED (' + fails + ')' : '\nCONSISTENCY OK')
 process.exit(fails ? 1 : 0)

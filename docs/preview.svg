@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" role="img" aria-label="Three blob pets showing a dots overlay, a pencil overlay and a radar overlay">
+  <defs>
+    <linearGradient id="bpInkP" x1="0.25" y1="0" x2="0.55" y2="1">
+      <stop offset="0" stop-color="#101216"/>
+      <stop offset="1" stop-color="#5b6070"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 左：思考 —— dots 省略号环绕 -->
+  <g transform="translate(110 150)">
+    <circle cx="0" cy="0" r="52" fill="url(#bpInkP)"/>
+    <rect x="-17" y="-14" width="7" height="22" rx="3.5" fill="#f6f7f9"/>
+    <rect x="10" y="-14" width="7" height="22" rx="3.5" fill="#f6f7f9"/>
+    <g fill="#9aa1ad">
+      <circle cx="-62" cy="-30" r="4"/>
+      <circle cx="62" cy="-30" r="4"/>
+      <circle cx="-70" cy="14" r="3"/>
+      <circle cx="70" cy="14" r="3"/>
+      <circle cx="0" cy="-66" r="3.5"/>
+    </g>
+  </g>
+
+  <!-- 中：写文件 —— pencil 轮廓环 -->
+  <g transform="translate(320 150)">
+    <circle cx="0" cy="0" r="52" fill="url(#bpInkP)"/>
+    <rect x="-17" y="-14" width="7" height="22" rx="3.5" fill="#f6f7f9"/>
+    <rect x="10" y="-14" width="7" height="22" rx="3.5" fill="#f6f7f9"/>
+    <circle cx="0" cy="0" r="68" fill="none" stroke="#8f6fd6" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 16" opacity="0.85"/>
+    <g transform="rotate(38 0 -70)">
+      <rect x="-5" y="-84" width="10" height="26" rx="3" fill="#c2704a"/>
+      <path d="M-5 -58 L5 -58 L0 -48 Z" fill="#f6f7f9"/>
+    </g>
+  </g>
+
+  <!-- 右：立目标 —— radar 弧 -->
+  <g transform="translate(530 150)">
+    <circle cx="0" cy="0" r="52" fill="url(#bpInkP)"/>
+    <rect x="-17" y="-14" width="7" height="22" rx="3.5" fill="#f6f7f9"/>
+    <rect x="10" y="-14" width="7" height="22" rx="3.5" fill="#f6f7f9"/>
+    <g fill="none" stroke="#4f9f7a" stroke-width="4" stroke-linecap="round" opacity="0.8">
+      <path d="M-74 34 A 86 86 0 0 1 -40 66"/>
+      <path d="M74 34 A 86 86 0 0 0 40 66"/>
+      <path d="M-84 -6 A 96 96 0 0 1 -70 -44"/>
+      <path d="M84 -6 A 96 96 0 0 0 70 -44"/>
+    </g>
+  </g>
+</svg>

@@ -26,3 +26,6 @@ Thumbs.db
 
 # 引擎升级前的旧版本备份（本地回滚用）
 .bak-engine-061/
+
+# npm pack 产物
+*.tgz
