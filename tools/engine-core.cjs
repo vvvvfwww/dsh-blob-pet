@@ -9,8 +9,10 @@
 const fs = require('fs')
 const path = require('path')
 const vm = require('vm')
-
-const ENGINE_ORDER = ['geometry-data.js', 'math.js', 'tables.js', 'pose.js', 'tricks.js', 'fx.js', 'eyes.js', 'character.js']
+// 引擎文件清单只有一份真源（tools/engine-manifest.cjs）：以前这里、lib/index.js、smoke.cjs、
+// gallery.html 各抄一份，增删一个引擎模块要改四处。本模块继续 re-export ENGINE_ORDER，
+// render-bridge.cjs / native-smoke.cjs 还依赖这个导出。
+const { ENGINE_ORDER } = require('./engine-manifest.cjs')
 
 // ——— 最小假 DOM（含 remove()，fx 粒子回收要用）———
 function mkStyle() {
@@ -43,25 +45,63 @@ function bindInner(el) {
 }
 
 const DROP_TAGS = new Set(['clipPath'])
-function esc(v) { return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;') }
+// 三个替换都要求字面量前缀（var( / light-dark( / linear-gradient(），而绝大多数属性值
+// 一个都不含（path 的 d、坐标、opacity…）。原写法对每个值都跑三遍整串 replace
+// （每次都分配一个新串），一帧几百个属性值就是几百次无谓扫描。
+// resolveOne 先用 indexOf 探一遍：一个都不含就原样返回，输出逐字节不变。
+const MARK_VAR = 'var('
+const MARK_LIGHT_DARK = 'light-dark('
+const MARK_GRADIENT = 'linear-gradient('
+// 属性值绝大多数是纯数字 / 路径 / 颜色，三个待转义字符一个都没有。
+// 先 indexOf 探一遍（原生查找、不分配），命中再走三次 replace：路径 d 这种几 KB 的串每帧省三次全串扫描。
+function esc(v) {
+  const s = String(v)
+  if (s.indexOf('&') < 0 && s.indexOf('<') < 0 && s.indexOf('"') < 0) return s
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
+}
 
 function createEngine(root, opts = {}) {
   let scheme = opts.scheme || 'light'
 
-  function resolveOne(s, vars) {
+  // ——— resolveOne 的结果缓存 ———
+  // 实测一帧 144 个属性值要过 resolveOne，其中约一半**带标记**（每个 fx 图元都挂着
+  // fill="var(--fg, #000)"，--ink 又是个 gradient 串），而不同的带标记串通常只有 4 个 ——
+  // 每个都重跑三遍正则 + 闭包，白烧掉 idle 态约 25% 的帧耗时。
+  // 键 = scheme + vars 的全部键值 + 原串：变量或主题一变键就变，天然不会返回旧值，
+  // 不需要任何手工失效；不含标记的串走上面的快路径、根本不进缓存，
+  // 所以每帧都不同的 path d 不会把缓存撑大。
+  const resolveCache = new Map()
+  const RESOLVE_CACHE_MAX = 512   // 兜底：极端输入（颜色狂变）下也不无限长，满了整表清空，宁可少命中
+  // 用 JSON.stringify 做指纹：键/值的分隔不会被值里的字符伪造（颜色/渐变串里也没有 \0 这类字符，
+  // 但这里不靠这个假设），一帧只算一次，成本可以忽略。
+  function varsKey(vars) {
+    return scheme + '|' + JSON.stringify(vars)
+  }
+  function resolveOne(s, vars, vk) {
     if (typeof s !== 'string') return s
+    if (s.indexOf(MARK_VAR) < 0 && s.indexOf(MARK_LIGHT_DARK) < 0 && s.indexOf(MARK_GRADIENT) < 0) return s
+    if (vk == null) return resolveUncached(s, vars, vk)
+    const key = vk + '\u0001' + s
+    const hit = resolveCache.get(key)
+    if (hit !== undefined) return hit
+    const out = resolveUncached(s, vars, vk)
+    if (resolveCache.size >= RESOLVE_CACHE_MAX) resolveCache.clear()
+    resolveCache.set(key, out)
+    return out
+  }
+  function resolveUncached(s, vars, vk) {
     let outv = s.replace(/light-dark\(([^,()]+),\s*([^()]+)\)/g, (_, a, b) => scheme === 'dark' ? b.trim() : a.trim())
     for (let guard = 0; guard < 8 && outv.includes('var('); guard++) {
       outv = outv.replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*(?:\([^()]*\)[^()]*)*))?\s*\)/g, (_, k, fb) => {
         if (vars[k] != null && !String(vars[k]).includes('var(')) return vars[k]
-        return fb != null ? resolveOne(fb, vars) : 'none'
+        return fb != null ? resolveOne(fb, vars, vk) : 'none'
       })
     }
     outv = outv.replace(/linear-gradient\([^)]*?(#[0-9a-fA-F]{3,8})[^)]*?\)/g, '$1')
     return outv
   }
 
-  function ser(el, vars) {
+  function ser(el, vars, vk) {
     if (DROP_TAGS.has(el.tag) || el.tag === 'style') return ''
     if (el.style._map.display === 'none') return ''
     if (el.tag === 'circle' && parseFloat(el.attrs.r || '0') <= 0) return ''
@@ -74,10 +114,10 @@ function createEngine(root, opts = {}) {
         if (merged[prop] == null) merged[prop] = el.style._map[k]
       }
     }
-    for (const k in merged) merged[k] = resolveOne(merged[k], vars)
+    for (const k in merged) merged[k] = resolveOne(merged[k], vars, vk)
     let a = ''
     for (const k in merged) a += ` ${k}="${esc(merged[k])}"`
-    const kids = el.children.map((c) => ser(c, vars)).join('')
+    const kids = el.children.map((c) => ser(c, vars, vk)).join('')
     if (!kids && !['svg', 'g'].includes(el.tag)) return `<${el.tag}${a}/>`
     return `<${el.tag}${a}>${kids}${el.textContent ? esc(el.textContent) : ''}</${el.tag}>`
   }
@@ -446,7 +486,9 @@ function createEngine(root, opts = {}) {
         }
       }
     }
-    const inner = svg.children.map((c) => ser(c, vars())).join('')
+    const v = vars()
+    // 每帧只算一次 vars 指纹，给 resolveOne 的缓存当键（见 resolveOne）
+    const inner = svg.children.map((c) => ser(c, v, varsKey(v))).join('')
     const vbRaw = svg.getAttribute('viewBox') || '-15 -15 259 259'
     const p = vbRaw.split(/[\s,]+/).map(Number)
     const doc = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${p[0] - 45} ${p[1] - 70} ${p[2] + 90} ${p[3] + 95}">${inner}</svg>`

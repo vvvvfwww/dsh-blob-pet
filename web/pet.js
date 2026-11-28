@@ -38,7 +38,9 @@
     { name: '赭石', from: '#1a0d08', to: '#c2704a' },
     { name: '霞', from: '#2a0f2e', to: '#e08a5a' },
   ]
-  const PET_BUILD = '0.8.9'   // 面板里显示，用来确认浏览器拿到的是哪一版
+  // 面板里显示，用来确认浏览器拿到的是哪一版。版本只写在 package.json，
+  // 宿主 bundle 的 boot 段把它注入进来（以前这里硬编码，徽标停在 0.8.9 追不上包版本）。
+  const PET_BUILD = (window.__BLOB_PET_BOOT__ && window.__BLOB_PET_BOOT__.version) || 'dev'
 
   // ————— 身形 / 眼睛微调：面板可调，存 localStorage —————
   const SHAPE_KEY = 'dsh-blob-pet-shape'

@@ -141,6 +141,8 @@
       this.prevRing = null;
       this.prevTilt = null;
       this.prevBelt = null;
+      // overlay 轮廓 ring 的缓存（见 _overlayRing）：{ kind, R, tear, ring, path } | null
+      this._ringCache = null;
       this.ctx = this._freshCtx(this.t0);
       this.ovKind = null;
       this.ovPrev = null;
@@ -882,6 +884,31 @@
       this.clipPath.setAttribute("d", geo.shapes[this.shapeName].path);
     }
 
+    // overlay 轮廓 ring 的缓存。
+    // 为什么能缓存：FX.overlayRing(kind, R, teardropPath) 只由这三个入参决定
+    // （pencil → polarRing(flattenPath(teardrop), R) 再 rotateRing；其余 → circleRing(R)），
+    // 而它们在一份引擎里全是常量：R 来自 geometry-data，teardrop 是固定形状，kind 只在切换时变。
+    // 为什么值得缓存：pencil 那条路是 96 × N 的射线扫描（N = teardrop 展平后的点数），
+    // 实测占 writing 态帧耗时的 80%；Jc>=1（overlay 完全生效）时它每帧都被重算一遍。
+    // 失效策略：只缓存最近一次入参，kind / R / tear 任一变化就整条重算（宁可多失效，不留脏缓存）。
+    // 返回的 ring / path 只读使用：lerpRing、closedSpline 都不修改入参。
+    _overlayRing(kind, R, tear) {
+      const c = this._ringCache;
+      if (c && c.kind === kind && c.R === R && c.tear === tear) return c.ring;
+      const ring = FX.overlayRing(kind, R, tear);
+      this._ringCache = { kind, R, tear, ring, path: null };
+      return ring;
+    }
+
+    // 同上，返回 closedSpline 之后的 path 字符串（Jc>=1 时 bodyD 直接就是它）
+    _overlayRingPath(kind, R, tear) {
+      const c = this._ringCache;
+      if (c && c.kind === kind && c.R === R && c.tear === tear && c.path) return c.path;
+      const path = FX.closedSpline(this._overlayRing(kind, R, tear));
+      this._ringCache.path = path;
+      return path;
+    }
+
     _poseRing(restRing, R, spinAmt, morphing) {
       // Sphere limb is rotation-invariant. Only solids-of-revolution change
       // silhouette with yaw (same path as the spin trick). Tilt-squash was
@@ -1358,11 +1385,11 @@
       }
       let bodyD;
       if (Jc >= 1) {
-        bodyD = pencil ? FX.closedSpline(FX.overlayRing(this.ovKind, R, tear)) : this.fx.circlePath;
+        bodyD = pencil ? this._overlayRingPath(this.ovKind, R, tear) : this.fx.circlePath;
       } else if (Jc <= 0 && !morphing && !turned) {
         bodyD = shape.path;
       } else {
-        const to = FX.overlayRing(this.ovKind || this.ovPrev, R, tear);
+        const to = this._overlayRing(this.ovKind || this.ovPrev, R, tear);
         bodyD = FX.closedSpline(Jc <= 0 ? liveRing : FX.lerpRing(liveRing, to, K2(Jc)));
       }
       this.body.setAttribute("d", bodyD);

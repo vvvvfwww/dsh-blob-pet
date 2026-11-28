@@ -11,6 +11,9 @@ __pycache__/
 # 离线单文件构建产物（node tools/build-offline.cjs 生成，不入库）
 dist/
 
+# soak / 基准运行产物（本机生成，不入库）
+.out/
+
 # 临时渲染/调试产物
 *.tmp.svg
 _ns-*.svg

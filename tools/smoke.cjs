@@ -37,7 +37,8 @@ global.sessionStorage = { getItem: () => null, setItem() {} }
 global.EventSource = function () { this.close = () => {} }
 global.fetch = () => Promise.reject(new Error('no net'))
 
-const E = ['geometry-data.js', 'math.js', 'tables.js', 'pose.js', 'tricks.js', 'fx.js', 'eyes.js', 'character.js']
+// 引擎清单单一真源：以前这份列表在 lib/index.js、engine-core.cjs、这里、gallery.html 各抄一份
+const { ENGINE_ORDER: E } = require('./engine-manifest.cjs')
 for (const f of E) {
   const src = fs.readFileSync(path.join('web/grok', f), 'utf8')
   try { (0, eval)(src) } catch (err) { console.error('MODULE FAIL', f, err.message); process.exit(1) }

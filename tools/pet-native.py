@@ -172,8 +172,15 @@ class Sse(threading.Thread):
     （两套引擎会让点击与画面各走一条路 —— 历史事故）。
     """
 
+    FRAME_FPS = 25       # 与宿主的 /frames?fps= 协商；宿主上限 30，这里取 25 与旧行为一致
     BACKOFF_MAX = 15.0   # 失败退避上限（宿主重启要几十秒，2s 就放弃等于窗自杀）
     DEAD_AFTER = 20      # 连续失败超过这个数 → 上报 dead（窗隐藏），但仍继续重试
+    # 帧通路：short = 每帧一条短连接（0.9.1 及以前的行为）；stream = 一条常驻 NDJSON 流。
+    # 短连接下宿主只在「连接还活着的那几毫秒」推进引擎，实测有效画面只有 7–10fps；
+    # 常驻流能按 fps 协商拿到 25fps。本机没有 PySide6 就无法真机验证，所以默认仍走 short，
+    # 用 BLOB_PET_FRAMES=stream 打开；stream 起不来会自己退回 short（见 _poll_frames）。
+    FRAME_MODE = os.environ.get("BLOB_PET_FRAMES", "short").strip().lower()
+    STREAM_ROTATE = 600.0   # 常驻流每 10 分钟主动换一条，防中间设备掐死安静连接
 
     def __init__(self, port, token, events: queue.Queue, on_state):
         super().__init__(daemon=True)
@@ -183,8 +190,63 @@ class Sse(threading.Thread):
         self.on_state = on_state
         self.alive = True
         self.fails = 0
+        self._first_ok = False
 
     def _poll_frames(self):
+        """按 FRAME_MODE 选通路：默认 short；stream 抛错就退回 short（绝不因此没有画面）。"""
+        if self.FRAME_MODE == "stream":
+            try:
+                self._stream_frames()
+                return
+            except Exception as e:  # noqa: BLE001
+                pet_log(f"STREAM 不可用，退回短连接：{type(e).__name__}: {str(e)[:60]}")
+        self._short_frames()
+
+    def _stream_frames(self):
+        """一条常驻 NDJSON 流：宿主按 fps 生产，这里按行读。
+
+        三道保险（历史事故是 urllib chunked 长连接卡死、画面冻住）：
+          · socket 读超时 3s，超时就重连；
+          · 每 STREAM_ROTATE 秒主动轮换一条连接；
+          · 任何异常都抛给 _poll_frames 退回短连接。
+        """
+        url = f"http://127.0.0.1:{self.port}/frames?k={self.token}&fps={self.FRAME_FPS}"
+        pet_log(f"STREAM start http://127.0.0.1:{self.port}/frames k={redact_token(self.token)}")
+        time.sleep(0.8)   # 等宿主 sidecar 就绪
+        while self.alive:
+            began = time.monotonic()
+            got = 0
+            try:
+                req = urllib.request.Request(url, headers={"Connection": "keep-alive"})
+                with urllib.request.urlopen(req, timeout=3) as resp:
+                    if not getattr(self, "_first_ok", False):
+                        self._first_ok = True
+                        pet_log("STREAM first frame OK")
+                    self.on_state("live")
+                    while self.alive and (time.monotonic() - began) < self.STREAM_ROTATE:
+                        line = resp.readline()
+                        if not line:
+                            break
+                        got += 1
+                        self.fails = 0
+                        try:
+                            frame = json.loads(line.decode("utf-8"))
+                        except Exception:  # noqa: BLE001
+                            continue
+                        put_latest(self.events, frame)
+            except Exception as e:  # noqa: BLE001
+                pet_log(f"STREAM err {type(e).__name__}: {str(e)[:60]}")
+            if got == 0:
+                self.fails += 1
+                if self.fails <= 3:
+                    pet_log(f"STREAM empty#{self.fails}")
+                if self.fails > self.DEAD_AFTER:
+                    self.on_state("dead")   # 只影响显隐，继续重试
+                time.sleep(min(self.BACKOFF_MAX, 0.2 * (1.5 ** min(self.fails, 20))))
+            else:
+                self.fails = 0
+
+    def _short_frames(self):
         """每次新建一个短连接从 /frames 读一帧就关。
 
         极简、无长连接状态、无缓冲——urllib chunked 长连接卡死是画面冻住的根源。
@@ -194,7 +256,9 @@ class Sse(threading.Thread):
         上报 dead 让主循环把窗藏起来，之后继续重试；成功时上报 live 再显示。
         """
         self.on_state("connected")
-        url = f"http://127.0.0.1:{self.port}/frames?k={self.token}"
+        # fps 协商：宿主按订阅者要的节拍生产帧（以前宿主固定 16ms/62.5fps，本窗只消费 25fps，
+        # 58% 的帧算完就丢）。这里明说要 25fps，宿主就把生产节拍降到 25fps。
+        url = f"http://127.0.0.1:{self.port}/frames?k={self.token}&fps={self.FRAME_FPS}"
         fails = 0
         dead = False
         # 日志只打 origin+path，token 只留前 4 位（曾经前 60 字符恰好把 token 写进日志）

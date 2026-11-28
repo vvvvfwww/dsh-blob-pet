@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.9.2（2026-11-28）— 帧成本、帧通路与一批工程债（不动动画）
+
+这一轮只改「每帧多贵、帧怎么送、出问题怎么查」，表情/弹簧/节奏/图鉴卡数一个都没碰。
+来源是一次盲评的两份方案，合并记录见 `docs/优化方案-0.9.2.md`。
+
+- **写文件态单帧 9.687 → 0.571 ms（−94%）**：`web/grok/character.js` 的 pencil overlay 每帧
+  都在重算一条输入完全静态的轮廓（`closedSpline(overlayRing('pencil', R, tear))`），
+  CPU profile 里 `polarRing` 单独占 82.3%。改为按 `ovKind + R + tear` 缓存；`engine-core.cjs`
+  的 `resolveOne()` / `esc()` 加「不含标记直接返回」快路径（三个 `indexOf` 代替三次全串 `replace`）。
+  五态合计 15.507 → 5.540 ms；稳态主体路径与 0.9.1 逐字节一致。
+- **修「画面是冻的」**：帧泵在 `frameClients` 为空时直接 return，而原生窗每条连接只活几毫秒，
+  定时器几乎撞不上「有连接」的瞬间。用真 Python 客户端复现：3 秒收到 53 帧、**去重后只有 1 张**。
+  现在断流后保留 2 秒宽限（只推进引擎、缓存最新帧），实测去重后 14.7 张/秒。
+- **帧率协商**：`/frames?fps=N`（默认 25、上限 30）替代固定 16 ms 的 62.5 fps；
+  原生窗请求 25 fps，生产量 −60%，无订阅者 2 秒后停摆。
+- **启动/退出不再卡主线程**：`where pythonw` / `tasklist` / `taskkill` 全部异步化（原来两处 `execSync`
+  在 listen 回调与 dispose 里同步跑 50–300 ms）；端口区间被占时回退临时端口。
+- **配置原子写**：`tmp + rename`；读到坏 JSON 自动留 `.bak-<时间戳>` 再回默认（以前静默清空）。
+- **事件桥**：`pending` 加 TTL 5 min + 上限 500；SSE 写前看背压；正文节流按会话分桶；
+  主会话在空闲时跟随新的 `turn/start`。
+- **静态资源**：两套等价路由合并成一个实现，加 ETag/304 与 gzip/br（`pet.js` 261.7 KB → 81.0 KB gzip）。
+- **单一真源**：新增 `tools/engine-manifest.cjs`（引擎清单 + 版本），`lib/index.js`、`engine-core.cjs`、
+  `smoke.cjs` 全部改用它；`web/pet.js` 的版本号改由 bundle boot 段注入（徽标不再是 0.8.9）。
+- **可观测与门禁**：`/state` 增 `fps / framesProduced / frameMsAvg / pending / native{...} / rssMB`；
+  新增 `npm test`（一致性 → 冒烟 → 宿主链路 → 新契约）、`npm run bench`（分状态基准）、
+  `tools/check-consistency.cjs`、`tools/contract-test.cjs`；`native-smoke` 在没有 PySide6 时改为
+  跑不需要 python 的两段 + 明确 SKIP，不再直接失败。
+- **稳定性验收（20 轮 + 耐久）**：新增 `npm run soak`（20 轮串行 + 每轮探端口/临时目录/配置污染，
+每 5 轮跑一次真 Python 客户端）与 `npm run endurance`（150 s + 800+ 次连断，强制 GC 判泄漏）。
+这一轮把测试套件自己的 4 个洞也炸出来并修掉：**`dispose` 后 sidecar 仍在应答**（`close()` 不关 keep-alive
+连接，补 `closeAllConnections()`；测试侧改 `agent:false`）、`host-test` 失败会污染真实
+`~/.dsh/blob-pet.json`（改 `try/finally`）、`host-test` 一半输出只是 `console.log`（全改真断言）、
+`listenAt` 重试累积监听器（会重复写 rendezvous / 重复开窗）。另修 `stopPump` 不清宽限定时器、
+热重载不删 `require.cache`（改 `engine-core.cjs` 其实没生效）。
+结果：20/20 轮全绿，`writing` 0.560–0.587 ms，0 端口泄漏、0 临时文件增量、配置未被污染；
+耐久强制 GC 后堆增长 0 MB，823 次连断全部回收。
+- **待真机验证**：`BLOB_PET_FRAMES=stream`（一条常驻 NDJSON 流，替代每秒 25 次短连接）已实现但默认关闭，
+  需在有 PySide6 的机器上跑 10 分钟 soak 后再切默认。
+
 ## 0.9.1（2026-11-17）— 修 0.9.0 引入的 `keepBody` 默认值（图鉴特效态全变黑盘）
 - **现象**：图鉴（`web/gallery.html`，39 张卡）和网页团子里，凡是 overlay 特效状态——
   `thinking` / `progress` / `radar` / `orbit` / `writing` / `alerting` / `uploading` /

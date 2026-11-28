@@ -126,7 +126,25 @@ function runPy(pyExe, code, what) {
 
 ;(async () => {
   const py = findPython()
-  if (!py) { console.error('FAIL: 找不到带 PySide6 的 python（可用 BLOB_PET_PYTHON 指定）'); process.exit(1) }
+  if (!py) {
+    // 没 PySide6 不等于代码坏了：引擎与渲染桥两段不需要 python，照跑；
+    // Qt 两段明确 SKIP 并给出原因（npm test 默认入口要能在纯 node 机器上通过）。
+    // 需要"必须有原生链路"的环境（CI/发布前）设 BLOB_PET_REQUIRE_NATIVE=1 强制失败。
+    console.log('SKIP: 没找到带 PySide6 的 python（可用 BLOB_PET_PYTHON 指定）')
+    const engFrames0 = await part1EngineCore()
+    const brFrames0 = await part2Bridge()
+    check(engFrames0.length > 0, 'engine-core: 无 PySide6 也能出帧')
+    check(brFrames0.length > 0, 'render-bridge: 无 PySide6 也能出帧')
+    // 原生窗侧的 fps 协商常量不需要 python 也能查（静态读文件）
+    const pySrc = fs.readFileSync(path.join(ROOT, 'tools', 'pet-native.py'), 'utf8')
+    check(/FRAME_FPS\s*=\s*25/.test(pySrc), 'pet-native.py: FRAME_FPS = 25')
+    check(/\/frames\?k=\{self\.token\}&fps=/.test(pySrc), 'pet-native.py: /frames 请求带 fps')
+    try { fs.rmSync(TMP, { recursive: true, force: true }) } catch {}
+    if (failures) { console.error('NATIVE_SMOKE_FAILED (' + failures + ')'); process.exit(1) }
+    if (process.env.BLOB_PET_REQUIRE_NATIVE === '1') { console.error('FAIL: BLOB_PET_REQUIRE_NATIVE=1 但没有 PySide6'); process.exit(1) }
+    console.log('NATIVE_SMOKE_DONE (partial: 无 PySide6，Qt 两段跳过)')
+    return
+  }
   console.log('python:', py.exe, '| PySide6', py.pyside)
 
   // —— 1) engine-core 真链路 ——

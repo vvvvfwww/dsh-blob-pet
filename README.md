@@ -167,18 +167,65 @@ DSH 宿主（引擎 + 42 态状态机，/frames NDJSON 60fps）──▶ tools/p
 ## 测试
 
 ```bash
-node tools/smoke.cjs        # 引擎冒烟：GROUPS 里 39 个状态 + tricks API
-node tools/host-test.cjs    # 宿主链路：假 ctx → GUI 路由/sidecar/SSE/token 栅栏
-node tools/native-smoke.cjs # 端到端无头回归：engine-core → render-bridge 逐帧 SVG + QtSvg 渲染像素校验
-node tools/render-bridge.cjs --bench  # 序列化性能基准（本机实测约 0.22ms/帧，见下）
+npm test                      # 一条命令四段：一致性 → 引擎冒烟 → 宿主链路 → 新契约
+npm run bench                 # 分状态单帧成本（idle/thinking/searching/writing/celebrate）
+npm run native:smoke          # 端到端无头回归（有 PySide6 时跑满五段）
+npm run soak                  # 连跑 20 轮回归：每轮 5 段 + 端口/临时目录/配置泄漏检查
+npm run endurance             # 150 秒帧泵耐久：连断抖动 + 内存斜率（判泄漏用斜率，不用首尾差）
+npm run build:offline         # 离线单文件图鉴
 ```
 
-`tools/native-smoke.cjs` 在本机（Windows + PySide6 6.12）可以完整跑通，五段：`engine-core`
-进程内真链路（事件 → 帧，查 `labelMs`/`state`/`dispose()`）→ `render-bridge` 薄壳的行协议 →
+`npm test` 拆开看是：
+
+| 脚本 | 查什么 | 需要什么 |
+|---|---|---|
+| `tools/check-consistency.cjs` | 版本/引擎清单/图鉴脚本顺序/fps 双端一致/无裸写配置 | 纯 node |
+| `tools/smoke.cjs` | 引擎冒烟：GROUPS 里 39 个状态 + tricks API | 纯 node（假 DOM） |
+| `tools/host-test.cjs` | 宿主链路：假 ctx → GUI 路由 / sidecar / SSE / token 栅栏 | 纯 node |
+| `tools/contract-test.cjs` | 0.9.2 契约：压缩/ETag/304、`/frames?fps` 协商、断流停摆、配置原子写、`pending` 上限 | 纯 node |
+
+`tools/native-smoke.cjs` 在装了 PySide6 的机器上跑满五段：`engine-core` 进程内真链路
+（事件 → 帧，查 `labelMs`/`state`/`dispose()`）→ `render-bridge` 薄壳的行协议 →
 QtSvg 逐状态解析并抽像素（每帧必须画出非空内容）→ 离屏 `PetWindow`（滚轮 `angleDelta`/`pixelDelta`
 两条路、点击穿透 mask 的开合）→ `pet-native.py` 的 AST 检查。全程 `QT_QPA_PLATFORM=offscreen`
-且 `DSH_HOME` 指向临时目录，不弹窗、不动真实配置。找不到 PySide6 时直接失败退出（可用
-`BLOB_PET_PYTHON` 指定解释器）。
+且 `DSH_HOME` 指向临时目录，不弹窗、不动真实配置。
+
+**没有 PySide6 的机器**（比如只装了 DSH 的干净环境）：前两段照跑，Qt 两段显式 `SKIP` 并说明原因，
+退出码 0，所以 `npm test` 在纯 node 机器上永远是绿的。发布前要强约束时设
+`BLOB_PET_REQUIRE_NATIVE=1`，此时缺 PySide6 会直接失败。解释器可用 `BLOB_PET_PYTHON` 指定。
+
+### 帧成本与可观测（0.9.2）
+
+`engine.frame()` 的成本跟"当前是什么状态"强相关，只测空闲会把热点摊平（0.9.1 的
+`writing` 比 `idle` 慢 14 倍就是这么漏掉的）。所以基准要分状态跑：
+
+```bash
+node tools/bench-states.cjs                 # 本机 0.9.2：idle .47 / thinking .52 / searching 1.01 / writing .57 / celebrate 2.97 ms
+BENCH_ROOT=/path/to/0.9.1 node tools/bench-states.cjs   # 与旧版本同参对照（0.9.1 writing = 9.69 ms）
+```
+
+运行期指标在 sidecar 的 `/state` 里（原生窗与网页团子的端口不同，看 `~/.dsh/blob-pet.json` 的 `port`）：
+
+```json
+{ "fps": 25, "framesProduced": 1830, "frameMsAvg": 0.62, "pending": 0,
+  "native": { "ok": true, "mode": "spawned", "python": "…pythonw.exe", "pid": 12345 },
+  "rssMB": 56.4 }
+```
+
+`frameMsAvg` 是最近 64 帧滑窗均值（跳过引擎重建后的前 5 帧），`native` 是原生窗自检结果：
+`mode` 为 `spawned | unavailable | disabled | error` 之一，装不上时这里能直接看出原因。
+
+**稳定性**：`npm run soak` 把 `npm test` 那四段连同 `native-smoke` 连跑 20 轮，每轮末探端口是否释放、
+`%TEMP%` 与 `~/.dsh` 有没有残留、`blob-pet.json` 哈希有没有被动过；每 5 轮补一次"真 Python 客户端
+打真 sidecar"（不用装 PySide6，桩掉即可）。结果落 `.out/soak-<时间戳>.json`。
+
+最近一次（20 轮，修完 soak 自己暴露的 4 个洞之后）：**20/20 全绿**，`writing` 单帧 0.560–0.587 ms，
+端口泄漏 0、临时目录增量 0、配置哈希 20 轮前后一致。
+
+`npm run endurance` 跑 150 秒连续出帧 + 823 次连断：帧耗中位数 0.90 ms / p95 1.32 ms，`pending` 恒 0，
+`engineId` 全程不变（无误触发热重载），抖动结束后订阅者回到 1。
+**判泄漏看"强制 GC 前后的堆"，不要看 RSS**：V8 不把内存还给系统，RSS 47→87→60 MB 是 GC 锯齿；
+强制 GC 后堆 11.9 → 11.9 MB，增长 0。
 
 序列化成本（本机实测，Windows / node v24.20.0 / 这台机器，空闲状态下）：
 `node tools/render-bridge.cjs --bench` 报 **0.22–0.23 ms/帧**（含 2.7KB SVG 的 JSON 序列化）；

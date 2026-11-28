@@ -1,6 +1,6 @@
 {
   "name": "dsh-blob-pet",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "DSH 桌宠：一个弹簧驱动的黑色小团子，跟着 agent 的真实活动换表情——思考时抬眼、跑工具时蹦跳卖力、等你批准时举旗抖动、回合完成庆祝跳一下、出错吓得发抖、空闲打瞌睡。",
   "keywords": [
     "dsh",
@@ -20,6 +20,14 @@
     "CHANGELOG.md",
     "LICENSE"
   ],
+  "scripts": {
+    "test": "node tools/check-consistency.cjs && node tools/smoke.cjs && node tools/host-test.cjs && node tools/contract-test.cjs",
+    "bench": "node tools/bench-states.cjs",
+    "build:offline": "node tools/build-offline.cjs",
+    "native:smoke": "node tools/native-smoke.cjs",
+    "soak": "node tools/soak.cjs",
+    "endurance": "node --expose-gc tools/endurance.cjs"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
